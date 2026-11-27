@@ -83,17 +83,31 @@
                         <!-- SELEZIONE CONTATTO -->
                         <div class="mb-3">
                             <label class="form-label fw-bold">Per chi è questo ordine?</label>
-                            <select class="form-select" @bind="Cart.SelectedContactId">
-                                <option value="@Guid.Empty">-- Seleziona un Contatto --</option>
-                                @if (contacts != null)
-                                {
-                                    @foreach (var contact in contacts)
+                            <div class="input-group">
+                                <select class="form-select" @bind="Cart.SelectedContactId">
+                                    <option value="@Guid.Empty">-- Seleziona un Contatto --</option>
+                                    @if (contacts != null)
                                     {
-                                        <option value="@contact.Id">@contact.Nome @contact.Cognome</option>
+                                        @foreach (var contact in contacts)
+                                        {
+                                            <option value="@contact.Id">@contact.Nome @contact.Cognome</option>
+                                        }
                                     }
-                                }
-                            </select>
+                                </select>
+                                <button class="btn btn-outline-success" type="button" title="Aggiungi nuovo cliente" @onclick="OpenNewContactModal">
+                                    + Nuovo
+                                </button>
+                            </div>
                         </div>
+
+                        <!-- PROFILAZIONE AUTOMATICA BASATA SUGLI ORDINI -->
+                        @if (SelectedContact != null && !string.IsNullOrWhiteSpace(SelectedContact.PizzaPreferita))
+                        {
+                            <div class="alert alert-info py-2 mb-3">
+                                <strong>🍕 Profilo di @SelectedContact.Nome:</strong><br />
+                                <span class="fst-italic">Preferisce: @SelectedContact.PizzaPreferita</span>
+                            </div>
+                        }
 
                         <!-- MESSAGGIO DI ERRORE (se presente) -->
                         @if (!string.IsNullOrEmpty(errorMessage))
@@ -116,6 +130,55 @@
         </div>
     </div>
 </div>
+
+<!-- MODALE NUOVO CONTATTO -->
+@if (showNewContactModal)
+{
+    <div class="modal-backdrop fade show" style="z-index: 1040;"></div>
+    <div class="modal fade show d-block" tabindex="-1" style="z-index: 1050;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">👤 Nuovo Cliente</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseNewContactModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrEmpty(modalErrorMessage))
+                    {
+                        <div class="alert alert-danger py-2">@modalErrorMessage</div>
+                    }
+
+                    <div class="mb-3">
+                        <label class="form-label">Nome *</label>
+                        <input type="text" class="form-control" @bind="newContact.Nome" placeholder="Mario" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Cognome *</label>
+                        <input type="text" class="form-control" @bind="newContact.Cognome" placeholder="Rossi" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Telefono</label>
+                        <input type="tel" class="form-control" @bind="newContact.Telefono" placeholder="333 1234567" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" @bind="newContact.Email" placeholder="mario.rossi@email.it" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseNewContactModal" disabled="@isSavingContact">Annulla</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveNewContact" disabled="@isSavingContact">
+                        @if (isSavingContact)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Salva e Seleziona
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 
 <!-- MODALE DI SUCCESSO -->
 @if (showSuccessModal)
@@ -146,6 +209,15 @@
     private string? errorMessage;
     private bool isProcessing = false;
 
+    // Variabili per la gestione del nuovo contatto
+    private bool showNewContactModal = false;
+    private bool isSavingContact = false;
+    private string? modalErrorMessage;
+    private ContactDto newContact = new ContactDto();
+
+    // Proprietà calcolata per ottenere il contatto selezionato
+    private ContactDto? SelectedContact => contacts?.FirstOrDefault(c => c.Id == Cart.SelectedContactId);
+
     protected override async Task OnInitializedAsync()
     {
         try
@@ -165,6 +237,71 @@
 
     private void AddToCart(PizzaDto pizza) => Cart.AddPizza(pizza);
     private void RemoveFromCart(PizzaDto pizza) => Cart.RemovePizza(pizza);
+
+    // --- LOGICA PER IL NUOVO CONTATTO ---
+
+    private void OpenNewContactModal()
+    {
+        newContact = new ContactDto();
+        modalErrorMessage = null;
+        showNewContactModal = true;
+    }
+
+    private void CloseNewContactModal()
+    {
+        showNewContactModal = false;
+    }
+
+    private async Task SaveNewContact()
+    {
+        if (string.IsNullOrWhiteSpace(newContact.Nome) || string.IsNullOrWhiteSpace(newContact.Cognome))
+        {
+            modalErrorMessage = "Nome e Cognome sono obbligatori.";
+            return;
+        }
+
+        try
+        {
+            isSavingContact = true;
+            modalErrorMessage = null;
+
+            // Effettua la chiamata API per creare il contatto
+            var response = await Http.PostAsJsonAsync("api/contact", newContact);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // Se la creazione ha successo, leggiamo il contatto creato (che include l'ID generato)
+                var createdContact = await response.Content.ReadFromJsonAsync<ContactDto>();
+
+                if (createdContact != null)
+                {
+                    // Aggiungiamo il nuovo contatto alla lista locale
+                    if (contacts == null) contacts = new List<ContactDto>();
+                    contacts.Add(createdContact);
+
+                    // Selezioniamo automaticamente il nuovo contatto nel carrello
+                    Cart.SelectedContactId = createdContact.Id;
+                }
+
+                showNewContactModal = false;
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                modalErrorMessage = $"Errore durante il salvataggio: {error}";
+            }
+        }
+        catch (Exception ex)
+        {
+            modalErrorMessage = "Errore di connessione: " + ex.Message;
+        }
+        finally
+        {
+            isSavingContact = false;
+        }
+    }
+
+    // --- LOGICA DI CONFERMA ORDINE ---
 
     private async Task ConfirmOrder()
     {
@@ -191,10 +328,12 @@
                 if (response.IsSuccessStatusCode)
                 {
                     showSuccessModal = true;
+
+                    // Ricarichiamo i contatti per aggiornare la profilazione (pizza preferita)
+                    contacts = await Http.GetFromJsonAsync<List<ContactDto>>("api/contact");
                 }
                 else
                 {
-                    // Legge il messaggio di errore restituito dal server
                     var error = await response.Content.ReadAsStringAsync();
                     errorMessage = $"Errore dal server ({(int)response.StatusCode}): {error}";
                 }
@@ -218,11 +357,11 @@
     {
         showSuccessModal = false;
         Cart.Clear();
-        Navigation.NavigateTo("", forceLoad: true);
+        Navigation.NavigateTo("");
     }
 
     public void Dispose()
     {
         Cart.OnChange -= StateHasChanged;
     }
-}.
+}

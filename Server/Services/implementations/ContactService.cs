@@ -20,21 +20,27 @@ public class ContactService
     public async Task<IEnumerable<ContactDto>> GetAllContactsAsync()
     {
         var contacts = await _repository.GetAllAsync();
-        return contacts.Select(MapToDto);
+        var dtos = new List<ContactDto>();
+        foreach (var c in contacts)
+        {
+            dtos.Add(await MapToDtoAsync(c));
+        }
+        return dtos;
     }
 
     public async Task<ContactDto?> GetContactByIdAsync(Guid id)
     {
         var contact = await _repository.GetByIdAsync(id);
-        return contact == null ? null : MapToDto(contact);
+        if (contact == null) return null;
+        return await MapToDtoAsync(contact);
     }
 
     public async Task<ContactDto> CreateContactAsync(ContactDto contactDto)
     {
         var contact = new Contact
         {
-            Nome = contactDto.Nome,
-            Cognome = contactDto.Cognome,
+            Nome = FormatName(contactDto.Nome),
+            Cognome = FormatName(contactDto.Cognome),
             Email = contactDto.Email,
             Telefono = contactDto.Telefono,
             Dob = contactDto.Dob,
@@ -43,7 +49,6 @@ public class ContactService
             Update = DateTime.Now
         };
 
-        // 1. Indirizzi
         foreach (var addrDto in contactDto.Addresses)
         {
             var existingAddress = await _context.Addresses
@@ -58,7 +63,6 @@ public class ContactService
             contact.ContactAddresses.Add(new ContactAddress { AddressId = existingAddress.Id, IsDeleted = false });
         }
 
-        // 2. Relazioni
         foreach (var relDto in contactDto.Relationships)
         {
             if (relDto.RelativeId == Guid.Empty) continue;
@@ -71,12 +75,11 @@ public class ContactService
         }
 
         var created = await _repository.CreateAsync(contact);
-        return MapToDto(created);
+        return await MapToDtoAsync(created);
     }
 
     public async Task UpdateContactAsync(Guid id, ContactDto contactDto)
     {
-        // 1. Carichiamo il contatto con TRACKING ATTIVO
         var contact = await _context.Contacts
             .Include(c => c.ContactAddresses)
             .Include(c => c.Relationships)
@@ -84,24 +87,17 @@ public class ContactService
 
         if (contact == null) return;
 
-        // 2. Aggiorniamo i campi base
-        contact.Nome = contactDto.Nome;
-        contact.Cognome = contactDto.Cognome;
+        contact.Nome = FormatName(contactDto.Nome);
+        contact.Cognome = FormatName(contactDto.Cognome);
         contact.Email = contactDto.Email;
         contact.Telefono = contactDto.Telefono;
         contact.Dob = contactDto.Dob;
         contact.Update = DateTime.Now;
 
-        // 3. Salviamo subito i campi base
         await _context.SaveChangesAsync();
 
-        // ==========================================
-        // 4. GESTIONE INDIRIZZI (Confronto)
-        // ==========================================
-        // Rimuoviamo dalla lista degli indirizzi esistenti quelli che NON sono più nel DTO
         foreach (var ca in contact.ContactAddresses.ToList())
         {
-            // Se l'indirizzo non è presente nel DTO (per ID), lo marchiamo come cancellato
             if (!contactDto.Addresses.Any(a => a.Id == ca.AddressId))
             {
                 ca.IsDeleted = true;
@@ -109,10 +105,8 @@ public class ContactService
         }
         await _context.SaveChangesAsync();
 
-        // Aggiungiamo i nuovi indirizzi (quelli con ID vuoto o non ancora presenti)
         foreach (var addrDto in contactDto.Addresses)
         {
-            // Se ha già un ID, significa che è un indirizzo esistente, lo saltiamo
             if (addrDto.Id != Guid.Empty) continue;
 
             var existingAddress = await _context.Addresses
@@ -125,13 +119,12 @@ public class ContactService
                 await _context.SaveChangesAsync();
             }
 
-            // Controlliamo se il legame esiste già (anche se cancellato, lo riattiviamo)
             var existingLink = contact.ContactAddresses
                 .FirstOrDefault(ca => ca.AddressId == existingAddress.Id);
 
             if (existingLink != null)
             {
-                existingLink.IsDeleted = false; // Riattiviamo
+                existingLink.IsDeleted = false;
             }
             else
             {
@@ -139,10 +132,6 @@ public class ContactService
             }
         }
 
-        // ==========================================
-        // 5. GESTIONE RELAZIONI (Confronto)
-        // ==========================================
-        // Rimuoviamo le relazioni che non sono più nel DTO
         foreach (var rel in contact.Relationships.ToList())
         {
             if (!contactDto.Relationships.Any(r => r.RelativeId == rel.RelativeId && r.RelationshipType == rel.RelationshipType))
@@ -152,7 +141,6 @@ public class ContactService
         }
         await _context.SaveChangesAsync();
 
-        // Aggiungiamo le nuove relazioni
         foreach (var relDto in contactDto.Relationships)
         {
             if (relDto.RelativeId == Guid.Empty) continue;
@@ -162,7 +150,7 @@ public class ContactService
 
             if (existingRel != null)
             {
-                existingRel.IsDeleted = false; // Riattiviamo
+                existingRel.IsDeleted = false;
             }
             else
             {
@@ -175,7 +163,6 @@ public class ContactService
             }
         }
 
-        // 6. Salvataggio finale
         await _context.SaveChangesAsync();
     }
 
@@ -196,8 +183,30 @@ public class ContactService
         }
     }
 
-    private ContactDto MapToDto(Contact c)
+    // MODIFICATO: Ora è ASYNC per calcolare la pizza preferita
+    private async Task<ContactDto> MapToDtoAsync(Contact c)
     {
+        // Calcolo della pizza preferita basato sulla somma delle quantità ordinate
+        string? pizzaPreferita = null;
+
+        var topPizzaInfo = await _context.Orders
+            .Where(o => o.ContactId == c.Id && !o.IsDeleted)
+            .SelectMany(o => o.OrderItems)
+            .Where(oi => oi.Pizza != null)
+            .GroupBy(oi => new { oi.PizzaId, oi.Pizza!.Name })
+            .Select(g => new
+            {
+                PizzaName = g.Key.Name,
+                TotalQuantity = g.Sum(oi => oi.Quantity)
+            })
+            .OrderByDescending(x => x.TotalQuantity)
+            .FirstOrDefaultAsync();
+
+        if (topPizzaInfo != null)
+        {
+            pizzaPreferita = $"{topPizzaInfo.PizzaName} (ordinata {topPizzaInfo.TotalQuantity} volte)";
+        }
+
         return new ContactDto
         {
             Id = c.Id,
@@ -206,6 +215,7 @@ public class ContactService
             Email = c.Email,
             Telefono = c.Telefono,
             Dob = c.Dob,
+            PizzaPreferita = pizzaPreferita, // Assegniamo il dato calcolato
             Addresses = c.ContactAddresses.Where(ca => !ca.IsDeleted).Select(ca => new AddressDto
             {
                 Id = ca.Address!.Id,
@@ -224,5 +234,14 @@ public class ContactService
                     RelativeName = r.Relative != null ? $"{r.Relative.Nome} {r.Relative.Cognome}" : "Sconosciuto"
                 }).ToList()
         };
+    }
+
+    private string FormatName(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return string.Empty;
+
+        input = input.Trim().ToLower();
+        return char.ToUpper(input[0]) + input.Substring(1);
     }
 }

@@ -135,7 +135,7 @@
             statusMessage = "Contatto salvato con successo!";
             alertClass = "alert-success";
             await Task.Delay(1000);
-            Navigation.NavigateTo("contacts", forceLoad: true);
+            Navigation.NavigateTo("contacts", forceLoad: false);
         }
         catch (Exception ex)
         {
