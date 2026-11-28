@@ -25,9 +25,21 @@
                     @foreach (var pizza in pizzas)
                     {
                         <div class="col">
-                            <div class="card h-100 shadow-sm border-0 menu-card">
+                            <div class="card h-100 shadow-sm border-0 menu-card rounded-4">
                                 <div class="card-body text-center d-flex flex-column">
-                                    <div style="font-size: 5rem; line-height: 1;" class="mb-3">@pizza.ImageUrl</div>
+
+                                    <!-- Gestione Immagine locale con fallback su emoji -->
+                                    <div style="cursor: pointer;" @onclick="() => OpenImageModal(pizza)">
+                                        @if (!string.IsNullOrEmpty(GetPizzaImage(pizza.Name)))
+                                        {
+                                            <img src="@GetPizzaImage(pizza.Name)" alt="@pizza.Name" class="img-fluid rounded-circle mb-3 shadow-sm mx-auto" style="width: 140px; height: 140px; object-fit: cover; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" />
+                                        }
+                                        else
+                                        {
+                                            <div style="font-size: 5rem; line-height: 1;" class="mb-3">@pizza.ImageUrl</div>
+                                        }
+                                    </div>
+
                                     <h5 class="card-title fw-bold">@pizza.Name</h5>
                                     <h6 class="text-success fw-bold mb-2">€ @pizza.Price.ToString("F2")</h6>
                                     <p class="card-text text-muted small flex-grow-1">@pizza.Ingredients</p>
@@ -45,11 +57,15 @@
         <!-- COLONNA DESTRA: IL CARRELLO -->
         <div class="col-lg-4">
             <h3 class="mb-4 fw-bold">🛒 Il Tuo Ordine</h3>
-            <div class="card shadow-sm border-0 sticky-top" style="top: 20px;">
-                <div class="card-header bg-success text-white rounded-top">
-                    <h5 class="mb-0">Riepilogo</h5>
+
+            <!-- CARD CON BARRA COLORATA -->
+            <div class="card shadow-sm border-0 sticky-top rounded-4 overflow-hidden" style="top: 20px;">
+                <!-- Barra colorata del riepilogo (blu come il pulsante Aggiungi) -->
+                <div class="card-header bg-primary text-white py-3 border-0">
+                    <h5 class="mb-0 fw-bold">Riepilogo</h5>
                 </div>
-                <div class="card-body">
+
+                <div class="card-body p-4">
                     @if (!Cart.Items.Any())
                     {
                         <div class="text-center py-5 text-muted">
@@ -67,7 +83,7 @@
                                         <h6 class="mb-0 fw-bold">@item.Name</h6>
                                         <small class="text-muted">€ @item.Price.ToString("F2")</small>
                                     </div>
-                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveFromCart(item)">
+                                    <button class="btn btn-sm btn-outline-danger rounded-circle" @onclick="() => RemoveFromCart(item)">
                                         🗑️
                                     </button>
                                 </div>
@@ -76,8 +92,8 @@
 
                         <hr />
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="mb-0">Totale:</h5>
-                            <h4 class="mb-0 text-success">€ @Cart.GetTotal().ToString("F2")</h4>
+                            <h5 class="mb-0 fw-bold">Totale:</h5>
+                            <h4 class="mb-0 text-success fw-bold">€ @Cart.GetTotal().ToString("F2")</h4>
                         </div>
 
                         <!-- SELEZIONE CONTATTO -->
@@ -94,7 +110,7 @@
                                         }
                                     }
                                 </select>
-                                <button class="btn btn-outline-success" type="button" title="Aggiungi nuovo cliente" @onclick="OpenNewContactModal">
+                                <button class="btn btn-outline-primary" type="button" title="Aggiungi nuovo cliente" @onclick="OpenNewContactModal">
                                     + Nuovo
                                 </button>
                             </div>
@@ -103,7 +119,7 @@
                         <!-- PROFILAZIONE AUTOMATICA BASATA SUGLI ORDINI -->
                         @if (SelectedContact != null && !string.IsNullOrWhiteSpace(SelectedContact.PizzaPreferita))
                         {
-                            <div class="alert alert-info py-2 mb-3">
+                            <div class="alert alert-info py-2 mb-3 rounded-3 border-0">
                                 <strong>🍕 Profilo di @SelectedContact.Nome:</strong><br />
                                 <span class="fst-italic">Preferisce: @SelectedContact.PizzaPreferita</span>
                             </div>
@@ -112,12 +128,13 @@
                         <!-- MESSAGGIO DI ERRORE (se presente) -->
                         @if (!string.IsNullOrEmpty(errorMessage))
                         {
-                            <div class="alert alert-danger mb-3">
+                            <div class="alert alert-danger mb-3 rounded-3 border-0">
                                 @errorMessage
                             </div>
                         }
 
-                        <button class="btn btn-success w-100 btn-lg rounded-pill" @onclick="ConfirmOrder" disabled="@(Cart.SelectedContactId == Guid.Empty || isProcessing)">
+                        <!-- PULSANTE CONFERMA ORDINE (stesso colore del pulsante Aggiungi) -->
+                        <button class="btn btn-primary w-100 btn-lg rounded-pill" @onclick="ConfirmOrder" disabled="@(Cart.SelectedContactId == Guid.Empty || isProcessing)">
                             @if (isProcessing)
                             {
                                 <span class="spinner-border spinner-border-sm me-2"></span>
@@ -131,43 +148,65 @@
     </div>
 </div>
 
+<!-- MODALE VISUALIZZAZIONE IMMAGINE INGRANDITA -->
+@if (showImageModal && selectedPizzaForImage != null)
+{
+    <div class="modal-backdrop fade show" style="z-index: 1040;" @onclick="CloseImageModal"></div>
+    <div class="modal fade show d-block" tabindex="-1" style="z-index: 1050; cursor: pointer;" @onclick="CloseImageModal">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content shadow-lg rounded-4 border-0 overflow-hidden bg-transparent text-center" @onclick:stopPropagation="true">
+                @if (!string.IsNullOrEmpty(GetPizzaImage(selectedPizzaForImage.Name)))
+                {
+                    <img src="@GetPizzaImage(selectedPizzaForImage.Name)" alt="@selectedPizzaForImage.Name" class="img-fluid rounded-4 shadow-lg" />
+                }
+                else
+                {
+                    <div class="bg-white p-5 rounded-4">
+                        <div style="font-size: 10rem; line-height: 1;">@selectedPizzaForImage.ImageUrl</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 <!-- MODALE NUOVO CONTATTO -->
 @if (showNewContactModal)
 {
     <div class="modal-backdrop fade show" style="z-index: 1040;"></div>
     <div class="modal fade show d-block" tabindex="-1" style="z-index: 1050;">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content shadow-lg">
-                <div class="modal-header bg-primary text-white">
+            <div class="modal-content shadow-lg rounded-4 border-0">
+                <div class="modal-header bg-primary text-white rounded-top-4 border-0">
                     <h5 class="modal-title">👤 Nuovo Cliente</h5>
                     <button type="button" class="btn-close btn-close-white" @onclick="CloseNewContactModal"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body p-4">
                     @if (!string.IsNullOrEmpty(modalErrorMessage))
                     {
-                        <div class="alert alert-danger py-2">@modalErrorMessage</div>
+                        <div class="alert alert-danger py-2 rounded-3 border-0">@modalErrorMessage</div>
                     }
 
                     <div class="mb-3">
-                        <label class="form-label">Nome *</label>
+                        <label class="form-label fw-bold">Nome *</label>
                         <input type="text" class="form-control" @bind="newContact.Nome" placeholder="Mario" />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Cognome *</label>
+                        <label class="form-label fw-bold">Cognome *</label>
                         <input type="text" class="form-control" @bind="newContact.Cognome" placeholder="Rossi" />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Telefono</label>
+                        <label class="form-label fw-bold">Telefono</label>
                         <input type="tel" class="form-control" @bind="newContact.Telefono" placeholder="333 1234567" />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Email</label>
+                        <label class="form-label fw-bold">Email</label>
                         <input type="email" class="form-control" @bind="newContact.Email" placeholder="mario.rossi@email.it" />
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" @onclick="CloseNewContactModal" disabled="@isSavingContact">Annulla</button>
-                    <button type="button" class="btn btn-primary" @onclick="SaveNewContact" disabled="@isSavingContact">
+                <div class="modal-footer border-0 pb-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" @onclick="CloseNewContactModal" disabled="@isSavingContact">Annulla</button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4" @onclick="SaveNewContact" disabled="@isSavingContact">
                         @if (isSavingContact)
                         {
                             <span class="spinner-border spinner-border-sm me-2"></span>
@@ -186,16 +225,16 @@
     <div class="modal-backdrop fade show" style="z-index: 1040;"></div>
     <div class="modal fade show d-block" tabindex="-1" style="z-index: 1050;">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content shadow-lg border-success">
-                <div class="modal-header bg-success text-white">
+            <div class="modal-content shadow-lg rounded-4 border-success border-2">
+                <div class="modal-header bg-success text-white rounded-top-4 border-0">
                     <h5 class="modal-title">✅ Ordine Confermato</h5>
                 </div>
-                <div class="modal-body text-center py-4">
-                    <h5>Grazie per il tuo ordine!</h5>
+                <div class="modal-body text-center py-5">
+                    <h5 class="mb-3">Grazie per il tuo ordine!</h5>
                     <p class="text-muted">Le pizze sono state assegnate al contatto selezionato.</p>
                 </div>
-                <div class="modal-footer justify-content-center">
-                    <button type="button" class="btn btn-success btn-lg px-5" @onclick="CloseAndRedirect">Torna alla Home</button>
+                <div class="modal-footer justify-content-center border-0 pb-4">
+                    <button type="button" class="btn btn-success btn-lg rounded-pill px-5" @onclick="CloseAndRedirect">Torna alla Home</button>
                 </div>
             </div>
         </div>
@@ -214,6 +253,10 @@
     private bool isSavingContact = false;
     private string? modalErrorMessage;
     private ContactDto newContact = new ContactDto();
+
+    // Variabili per il modale dell'immagine
+    private bool showImageModal = false;
+    private PizzaDto? selectedPizzaForImage;
 
     // Proprietà calcolata per ottenere il contatto selezionato
     private ContactDto? SelectedContact => contacts?.FirstOrDefault(c => c.Id == Cart.SelectedContactId);
@@ -237,6 +280,40 @@
 
     private void AddToCart(PizzaDto pizza) => Cart.AddPizza(pizza);
     private void RemoveFromCart(PizzaDto pizza) => Cart.RemovePizza(pizza);
+
+    // ==========================================
+    // FUNZIONE PER L'IMMAGINE INGRANDITA
+    // ==========================================
+    private void OpenImageModal(PizzaDto pizza)
+    {
+        selectedPizzaForImage = pizza;
+        showImageModal = true;
+    }
+
+    private void CloseImageModal()
+    {
+        showImageModal = false;
+        selectedPizzaForImage = null;
+    }
+
+    // ==========================================
+    // NUOVA FUNZIONE: Associa il nome della pizza all'immagine locale
+    // ==========================================
+    private string GetPizzaImage(string pizzaName)
+    {
+        if (string.IsNullOrEmpty(pizzaName)) return string.Empty;
+
+        var name = pizzaName.ToLower().Trim();
+
+        return name switch
+        {
+            "margherita" => "/images/margherita.jpg",
+            "diavola" => "/images/diavola.jpg",
+            "capricciosa" => "/images/capricciosa.jpg",
+            "quattro formaggi" => "/images/quattroformaggi.jpg",
+            _ => string.Empty
+        };
+    }
 
     // --- LOGICA PER IL NUOVO CONTATTO ---
 
