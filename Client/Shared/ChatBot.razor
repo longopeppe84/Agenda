@@ -1,0 +1,256 @@
+﻿@using Agenda2.Shared.DTOs
+@inject HttpClient Http
+
+<div class="chatbot-container">
+    <!-- Pulsante fluttuante con immagine -->
+    <button class="btn rounded-circle shadow-lg chatbot-button p-0 overflow-hidden border-0"
+    @onclick="ToggleChat"
+            style="background-color: transparent !important;">
+
+        @if (isOpen)
+        {
+            <!-- Icona di chiusura (X) quando la chat è aperta -->
+            <span class="fs-4 text-dark bg-white rounded-circle d-flex align-items-center justify-content-center w-100 h-100 shadow-sm">
+                ✖
+            </span>
+        }
+        else
+        {
+            <!-- Immagine del chatbot quando è chiusa (formato JPG) -->
+            <img src="/images/chatbot-icon.jpg" alt="Chatbot" class="w-100 h-100 object-fit-cover" />
+        }
+    </button>
+
+    <!-- Finestra della chat -->
+    @if (isOpen)
+    {
+        <div class="card shadow-lg chatbot-window border-0 rounded-4">
+            <!-- HEADER DELLA CHAT CON IMMAGINE -->
+            <div class="card-header bg-primary text-white rounded-top-4 d-flex align-items-center border-0">
+                <!-- Avatar nell'header -->
+                <img src="/images/chatbot-icon.jpg" alt="Assistente" class="rounded-circle me-2 border border-2 border-white shadow-sm" style="width: 35px; height: 35px; object-fit: cover;" />
+                <h6 class="mb-0 fw-bold">Assistente Pizzeria</h6>
+                <button type="button" class="btn-close btn-close-white ms-auto" @onclick="ToggleChat"></button>
+            </div>
+
+            <div class="card-body p-3 chatbot-messages" id="chatScroll">
+                @foreach (var msg in messages)
+                {
+                    <div class="d-flex mb-2 @(msg.IsUser ? "justify-content-end" : "justify-content-start")">
+                        <!-- Se il messaggio è del bot, mostriamo la sua immagine accanto -->
+                        @if (!msg.IsUser)
+                        {
+                            <img src="/images/chatbot-icon.jpg" alt="Bot" class="rounded-circle me-2 shadow-sm" style="width: 30px; height: 30px; object-fit: cover; align-self: flex-end;" />
+                        }
+
+                        <div class="p-2 rounded-3 small @(msg.IsUser ? "bg-primary text-white" : "bg-light text-dark")" style="max-width: 80%;">
+                            @msg.Text
+                        </div>
+                    </div>
+                }
+                @if (isTyping)
+                {
+                    <div class="d-flex justify-content-start mb-2 align-items-end">
+                        <img src="/images/chatbot-icon.jpg" alt="Bot" class="rounded-circle me-2 shadow-sm" style="width: 30px; height: 30px; object-fit: cover;" />
+                        <div class="p-2 rounded-3 small bg-light text-muted">
+                            <span class="spinner-grow spinner-grow-sm me-1" role="status"></span>
+                            Sta scrivendo...
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="card-footer bg-white border-top-0 rounded-bottom-4">
+                <div class="input-group">
+                    <input type="text" class="form-control rounded-pill" placeholder="Scrivi un messaggio..." @bind="userInput" @bind:event="oninput" @onkeydown="HandleKeyDown" />
+                    <button class="btn btn-primary rounded-pill ms-2" @onclick="SendMessage" disabled="@isTyping">
+                        <i class="oi oi-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .chatbot-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 1050;
+    }
+
+    .chatbot-button {
+        width: 60px;
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s ease-in-out;
+        border: 3px solid #0d6efd !important;
+        background-color: white;
+    }
+
+        .chatbot-button:hover {
+            transform: scale(1.1);
+        }
+
+        .chatbot-button img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+    .chatbot-window {
+        position: absolute;
+        bottom: 80px;
+        right: 0;
+        width: 350px;
+        max-height: 500px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .chatbot-messages {
+        overflow-y: auto;
+        max-height: 350px;
+    }
+</style>
+
+@code {
+    private bool isOpen = false;
+    private string userInput = string.Empty;
+    private bool isTyping = false;
+    private List<ChatMessage> messages = new();
+
+    // Cache per i dati
+    private List<PizzaDto>? pizzas;
+    private List<ContactDto>? contacts;
+    private List<OrderHistoryDto>? orders;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Messaggio di benvenuto
+        messages.Add(new ChatMessage { Text = "Ciao! Sono l'assistente virtuale. Posso dirti i nostri prezzi, il menu, chi ha ordinato di più e tanto altro. Come posso aiutarti?", IsUser = false });
+
+        // Carica i dati in background
+        try
+        {
+            pizzas = await Http.GetFromJsonAsync<List<PizzaDto>>("api/pizza");
+            contacts = await Http.GetFromJsonAsync<List<ContactDto>>("api/contact");
+            orders = await Http.GetFromJsonAsync<List<OrderHistoryDto>>("api/order/history");
+        }
+        catch { /* Silenzioso in caso di errore */ }
+    }
+
+    private void ToggleChat()
+    {
+        isOpen = !isOpen;
+        if (isOpen) ScrollToBottom();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(userInput))
+        {
+            await SendMessage();
+        }
+    }
+
+    private async Task SendMessage()
+    {
+        var text = userInput.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        // Aggiungi messaggio utente
+        messages.Add(new ChatMessage { Text = text, IsUser = true });
+        userInput = string.Empty;
+        isTyping = true;
+        ScrollToBottom();
+
+        // Simula un piccolo ritardo per naturalezza
+        await Task.Delay(600);
+
+        // Genera risposta
+        var response = GetBotResponse(text.ToLower());
+        messages.Add(new ChatMessage { Text = response, IsUser = false });
+
+        isTyping = false;
+        ScrollToBottom();
+    }
+
+    // ==========================================
+    // LOGICA DI RISPOSTA (Semplice sistema a regole)
+    // ==========================================
+    private string GetBotResponse(string input)
+    {
+        // 1. Domande sul MENU (generico)
+        if (input.Contains("menu") || input.Contains("pizze") || input.Contains("cosa avete") || input.Contains("cosa vendete"))
+        {
+            if (pizzas == null || !pizzas.Any()) return "Al momento non riesco a recuperare il menu.";
+            var list = string.Join(", ", pizzas.Select(p => p.Name));
+            return $"Ecco le nostre pizze: {list}. Chiedimi il prezzo di una specifica!";
+        }
+
+        // 2. Domande sul PREZZO di una specifica pizza
+        if (input.Contains("prezzo") || input.Contains("costo") || input.Contains("quanto costa"))
+        {
+            if (pizzas == null) return "Non ho accesso al listino in questo momento.";
+
+            // Cerca il nome della pizza all'interno della frase
+            var foundPizza = pizzas.FirstOrDefault(p => input.Contains(p.Name.ToLower()));
+            if (foundPizza != null)
+            {
+                return $"La {foundPizza.Name} costa € {foundPizza.Price:F2}. {foundPizza.Ingredients}";
+            }
+            return "Non ho trovato questa pizza nel menu. Puoi chiedermi 'quanto costa la margherita?'";
+        }
+
+        // 3. Domande su CHI HA ORDINATO DI PIÙ
+        if (input.Contains("chi ha ordinato") || input.Contains("miglior cliente") || input.Contains("più ordini"))
+        {
+            if (orders == null || !orders.Any()) return "Non ci sono ancora ordini registrati.";
+
+            var topClient = orders.GroupBy(o => o.ContactName)
+                                  .OrderByDescending(g => g.Count())
+                                  .FirstOrDefault();
+            if (topClient != null)
+            {
+                return $"Il nostro miglior cliente è {topClient.Key} con {topClient.Count()} ordini! 🏆";
+            }
+        }
+
+        // 4. Domande su una PERSONA specifica
+        if (input.Contains("chi è") || input.Contains("info su"))
+        {
+            if (contacts == null) return "Non ho accesso alla rubrica.";
+
+            var foundContact = contacts.FirstOrDefault(c => input.Contains(c.Nome.ToLower()) || input.Contains(c.Cognome.ToLower()));
+            if (foundContact != null)
+            {
+                return $"{foundContact.Nome} {foundContact.Cognome} è un nostro cliente. Email: {foundContact.Email}, Tel: {foundContact.Telefono}. Preferisce: {foundContact.PizzaPreferita ?? "nessuna preferenza registrata"}.";
+            }
+            return "Non ho trovato questo contatto nella rubrica.";
+        }
+
+        // 5. Saluti
+        if (input.Contains("ciao") || input.Contains("salve") || input.Contains("buongiorno"))
+        {
+            return "Ciao! Come posso aiutarti oggi?";
+        }
+
+        // Fallback
+        return "Non ho capito bene. Prova a chiedermi: 'qual è il menu?', 'quanto costa la diavola?' oppure 'chi è il miglior cliente?'.";
+    }
+
+    private void ScrollToBottom()
+    {
+        StateHasChanged();
+    }
+
+    // Classe interna per i messaggi
+    private class ChatMessage
+    {
+        public string Text { get; set; } = string.Empty;
+        public bool IsUser { get; set; }
+    }
+}
