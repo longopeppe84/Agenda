@@ -1,0 +1,237 @@
+﻿@page "/contacts/detail/{id:guid}"
+@using Agenda2.Shared.DTOs
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div class="container-fluid py-4">
+    @if (contact == null)
+    {
+        <div class="d-flex justify-content-center align-items-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Caricamento...</span>
+            </div>
+            <em class="ms-3 text-muted">Caricamento dettagli contatto...</em>
+        </div>
+    }
+    else
+    {
+        <!-- Intestazione con Pulsante Indietro -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="fw-bold mb-0 text-dark">👤 Dettaglio Contatto</h3>
+            <a href="contacts" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm">
+                <i class="oi oi-arrow-left me-2"></i>Torna alla Lista
+            </a>
+        </div>
+
+        <div class="row g-4">
+            <!-- COLONNA SINISTRA: PROFILO E DATI ANAGRAFICI -->
+            <div class="col-lg-4">
+                <div class="card shadow-sm border-0 rounded-4 overflow-hidden text-center h-100">
+                    <div class="card-header bg-primary text-white py-3 border-0">
+                        <h5 class="mb-0 fw-bold">Profilo</h5>
+                    </div>
+                    <div class="card-body p-4 d-flex flex-column align-items-center">
+                        <!-- Avatar generato in base alle iniziali -->
+                        <img src="https://ui-avatars.com/api/?name=@contact.Nome+@contact.Cognome&background=0D6EFD&color=fff&size=150&rounded=true" alt="Avatar" class="rounded-circle shadow-sm mb-3" style="width: 150px; height: 150px; object-fit: cover; border: 4px solid #f8f9fa;" />
+
+                        <h4 class="fw-bold mb-1">@contact.Nome @contact.Cognome</h4>
+                        <p class="text-muted mb-3"><i class="oi oi-calendar me-1"></i> Nato il @contact.Dob.ToString("dd/MM/yyyy")</p>
+
+                        <div class="w-100 mt-3 text-start bg-light p-3 rounded-3">
+                            <div class="d-flex align-items-center mb-2 text-dark">
+                                <i class="oi oi-envelope-closed me-2 text-primary"></i>
+                                <span class="small">@contact.Email</span>
+                            </div>
+                            <div class="d-flex align-items-center text-dark">
+                                <i class="oi oi-phone me-2 text-primary"></i>
+                                <span class="small">@contact.Telefono</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COLONNA DESTRA: PIZZA PREFERITA, INDIRIZZI E RELAZIONI -->
+            <div class="col-lg-8">
+                <div class="d-flex flex-column gap-4 h-100">
+
+                    <!-- CARD PIZZA PREFERITA -->
+                    <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+                        <div class="card-body p-4 text-center">
+                            <h5 class="fw-bold text-primary mb-3">🍕 Pizza Preferita</h5>
+                            @if (!string.IsNullOrEmpty(contact.PizzaPreferita))
+                            {
+                                <div class="d-flex align-items-center justify-content-center gap-4">
+                                    <img src="@GetPizzaImage(contact.PizzaPreferita)" alt="Pizza Preferita" class="rounded-circle shadow-sm" style="width: 120px; height: 120px; object-fit: cover;" onerror="this.src='https://ui-avatars.com/api/?name=Pizza&background=F8F9FA&color=212529&size=120&rounded=true'" />
+
+                                    <div class="text-start">
+                                        <h4 class="fw-bold mb-1">@contact.PizzaPreferita.Split('(')[0].Trim()</h4>
+                                        @if (contact.PizzaPreferita.Contains("ordinata"))
+                                        {
+                                            <span class="badge bg-success rounded-pill px-3 py-2 shadow-sm">
+                                                @contact.PizzaPreferita.Substring(contact.PizzaPreferita.IndexOf("(")).Replace("(", "").Replace(")", "")
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="alert alert-light border-0 text-muted mb-0">
+                                    Questo cliente non ha ancora una pizza preferita registrata.
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- CARD INDIRIZZI E RELAZIONI -->
+                    <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+                        <div class="card-body p-4">
+                            <div class="row">
+                                <!-- Indirizzi -->
+                                <div class="col-md-6 mb-4 mb-md-0 border-end-md">
+                                    <h5 class="fw-bold text-secondary mb-3">📍 Indirizzi</h5>
+                                    @if (contact.Addresses.Any())
+                                    {
+                                        <ul class="list-group list-group-flush">
+                                            @foreach (var addr in contact.Addresses)
+                                            {
+                                                <li class="list-group-item bg-transparent px-0 border-0 text-muted small">
+                                                    <i class="oi oi-map-marker me-2 text-primary"></i>@addr.Street, @addr.City (@addr.ZipCode)
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted fst-italic small">Nessun indirizzo registrato.</p>
+                                    }
+                                </div>
+
+                                <!-- Relazioni -->
+                                <div class="col-md-6">
+                                    <h5 class="fw-bold text-secondary mb-3">👨‍👩‍👧 Relazioni</h5>
+                                    @if (contact.Relationships.Any())
+                                    {
+                                        <ul class="list-group list-group-flush">
+                                            @foreach (var rel in contact.Relationships)
+                                            {
+                                                <li class="list-group-item bg-transparent px-0 border-0 text-muted small">
+                                                    <i class="oi oi-people me-2 text-primary"></i><strong>@rel.RelationshipType:</strong> @rel.RelativeName
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted fst-italic small">Nessuna relazione registrata.</p>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- SEZIONE STORICO ORDINI -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+                    <div class="card-header bg-primary text-white py-3 border-0">
+                        <h5 class="mb-0 fw-bold">🛒 Storico Ordini di @contact.Nome</h5>
+                    </div>
+                    <div class="card-body p-4">
+                        @if (orders == null)
+                        {
+                            <div class="text-center py-4">
+                                <span class="spinner-border spinner-border-sm text-primary me-2"></span>
+                                <em class="text-muted">Caricamento ordini...</em>
+                            </div>
+                        }
+                        else if (!orders.Any())
+                        {
+                            <div class="alert alert-light border-0 text-center mb-0">
+                                <em class="text-muted">Questo cliente non ha ancora effettuato ordini.</em>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Data</th>
+                                            <th>Pizze</th>
+                                            <th class="text-end">Totale</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var order in orders.OrderByDescending(o => o.OrderDate))
+                                        {
+                                            <tr>
+                                                <td class="text-nowrap text-muted">@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
+                                                <td>
+                                                    @foreach (var item in order.Items)
+                                                    {
+                                                        <span class="badge bg-secondary rounded-pill me-1 mb-1">@item.PizzaName x @item.Quantity</span>
+                                                    }
+                                                </td>
+                                                <td class="text-end fw-bold text-success">€ @order.TotalAmount.ToString("F2")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid id { get; set; }
+    private ContactDto? contact;
+    private List<OrderHistoryDto>? orders;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Carica i dati del contatto
+            contact = await Http.GetFromJsonAsync<ContactDto>($"api/contact/{id}");
+
+            // Carica tutti gli ordini e filtra quelli di questo contatto
+            var allOrders = await Http.GetFromJsonAsync<List<OrderHistoryDto>>("api/order/history");
+            if (allOrders != null && contact != null)
+            {
+                var fullName = $"{contact.Nome} {contact.Cognome}";
+                orders = allOrders.Where(o => o.ContactName.Equals(fullName, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Errore nel caricamento del contatto: {ex.Message}");
+        }
+    }
+
+    // Funzione per ottenere l'immagine della pizza in base al nome
+    private string GetPizzaImage(string pizzaPreferitaString)
+    {
+        if (string.IsNullOrEmpty(pizzaPreferitaString)) return "";
+
+        var name = pizzaPreferitaString.Split('(')[0].Trim().ToLower();
+
+        return name switch
+        {
+            "margherita" => "/images/margherita.jpg",
+            "diavola" => "/images/diavola.jpg",
+            "capricciosa" => "/images/capricciosa.jpg",
+            "quattro formaggi" => "/images/quattroformaggi.jpg",
+            _ => ""
+        };
+    }
+}
